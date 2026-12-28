@@ -12,13 +12,30 @@ Offline-first educational platform for Linux.
 
 ## Repository layout
 
-- `frontend/` — static frontend (no build step, no heavy framework)
+- `kidnet/` — native Qt Widgets application
+- `backend/` — reusable Python services and SQLite persistence
+- `content_samples/` — data-driven lesson templates, also used by the native app
+- `frontend/` — retained static frontend and original SVG artwork
 - `docs/` — architecture and interface notes
-- `dealeristheworstawacs.py` — unrelated placeholder file present in the workspace
 
-## Frontend
+## Native application
 
-The frontend is intentionally lightweight:
+KidNet's primary interface is the native PySide6 application. It opens full screen by default, supports keyboard navigation, and stores local profiles, settings, and progress using the existing backend.
+
+Install the Qt dependency and launch from the repository root:
+
+```bash
+python3 -m pip install -r requirements.txt
+python3 main.py
+```
+
+For a normal desktop window, use `python3 main.py --windowed`. The first launch asks you to create a learner profile. The app reads lessons from `content_samples/` by default; `--content-dir PATH` can select another folder of schema-version-1 lesson JSON. `--data-dir PATH` selects a separate local data directory.
+
+See [`docs/native-qt.md`](docs/native-qt.md) for native app behavior, data handling, and testing.
+
+## Retained web frontend
+
+The existing static frontend remains available and has not been removed:
 
 - Plain HTML, CSS, and ES modules (no bundler required)
 - Hash-based routing
@@ -26,7 +43,7 @@ The frontend is intentionally lightweight:
 - Mock data isolated in `frontend/src/api/mock-data.js`
 - Backend API adapter isolated in `frontend/src/api/client.js`
 
-### Run locally
+### Run the web frontend locally
 
 From the repository root:
 
@@ -41,9 +58,9 @@ You can also open `frontend/index.html` directly, but module loading and service
 
 This serves the static frontend only; it uses mock data unless a compatible backend API is separately running. To run it as an optional user-level systemd service on Linux, see [`docs/systemd.md`](docs/systemd.md). No service is installed or enabled by tests.
 
-### Backend integration
+### Retained web frontend integration
 
-The frontend expects a local backend (implemented separately by Copilot). The API contract is documented in `docs/frontend-architecture.md` and implemented in `frontend/src/api/client.js`.
+The retained web frontend still expects a compatible local REST API, which this repository does not currently provide. Its proposed API contract is documented in `docs/frontend-architecture.md` and its adapter is `frontend/src/api/client.js`. The native Qt app instead calls the local Python backend directly.
 
 By default the UI uses mock data when the backend is unavailable. Set `localStorage.setItem('sotoa:useMock', 'false')` and configure `localStorage.setItem('sotoa:apiBase', 'http://127.0.0.1:PORT')` to use a real backend.
 
