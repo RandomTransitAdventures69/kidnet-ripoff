@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "template_id": "reading-map",
+  "grade_band": "Grades 6-8",
+  "subject": "Social Studies",
+  "title": "Reading a Map",
+  "lessons": [
+    {
+      "id": "map-directions",
+      "title": "Cardinal Directions",
+      "difficulty": "easy",
+      "metadata": {
+        "estimated_minutes": 10
+      },
+      "questions": [
+        {
+          "id": "map-dir-1",
+          "prompt": "Which direction does a compass needle usually point?",
+          "answers": ["North", "South", "West"],
+          "correct_answer": "North",
+          "explanation": "A compass needle points toward magnetic north."
+        },
+        {
+          "id": "map-dir-2",
+          "prompt": "If north is up on a map, which direction is down?",
+          "answers": ["South", "East", "West"],
+          "correct_answer": "South",
+          "explanation": "South is opposite north on most maps."
+        }
+      ]
+    },
+    {
+      "id": "map-scale",
+      "title": "Map Scale and Distance",
+      "difficulty": "medium",
+      "metadata": {
+        "estimated_minutes": 12
+      },
+      "questions": [
+        {
+          "id": "map-scale-1",
+          "prompt": "What does a map scale tell you?",
+          "answers": ["The relationship between map distance and real distance", "The names of cities", "The height of mountains"],
+          "correct_answer": "The relationship between map distance and real distance",
+          "explanation": "A map scale shows how map measurements relate to real-world distances."
+        },
+        {
+          "id": "map-scale-2",
+          "prompt": "If one inch on a map equals ten miles, how many miles is three inches?",
+          "answers": ["10 miles", "20 miles", "30 miles"],
+          "correct_answer": "30 miles",
+          "explanation": "Three inches times ten miles per inch equals thirty miles."
+        }
+      ]
+    }
+  ]
+}

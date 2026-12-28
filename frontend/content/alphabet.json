@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "template_id": "alphabet",
+  "grade_band": "Pre-K",
+  "subject": "Reading",
+  "title": "Letters A to E",
+  "lessons": [
+    {
+      "id": "letter-a",
+      "title": "Letter A",
+      "difficulty": "easy",
+      "metadata": {
+        "estimated_minutes": 5
+      },
+      "questions": [
+        {
+          "id": "letter-a-1",
+          "prompt": "Which picture starts with the letter A?",
+          "answers": ["Apple", "Ball", "Cat"],
+          "correct_answer": "Apple",
+          "explanation": "Apple starts with the letter A."
+        },
+        {
+          "id": "letter-a-2",
+          "prompt": "What sound does the letter A make?",
+          "answers": ["ah", "buh", "cuh"],
+          "correct_answer": "ah",
+          "explanation": "The letter A makes the 'ah' sound, like in apple."
+        }
+      ]
+    },
+    {
+      "id": "letter-b",
+      "title": "Letter B",
+      "difficulty": "easy",
+      "metadata": {
+        "estimated_minutes": 5
+      },
+      "questions": [
+        {
+          "id": "letter-b-1",
+          "prompt": "Which picture starts with the letter B?",
+          "answers": ["Ball", "Apple", "Dog"],
+          "correct_answer": "Ball",
+          "explanation": "Ball starts with the letter B."
+        },
+        {
+          "id": "letter-b-2",
+          "prompt": "What sound does the letter B make?",
+          "answers": ["buh", "ah", "duh"],
+          "correct_answer": "buh",
+          "explanation": "The letter B makes the 'buh' sound, like in ball."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "templates": [
+    { "id": "counting", "path": "/content/counting.json" },
+    { "id": "alphabet", "path": "/content/alphabet.json" },
+    { "id": "addition", "path": "/content/addition.json" },
+    { "id": "plants", "path": "/content/plants.json" },
+    { "id": "reading-map", "path": "/content/reading-map.json" }
+  ]
+}

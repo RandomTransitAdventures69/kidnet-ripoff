@@ -1,0 +1,49 @@
+/*
+  Simple, readable tokens for the lightweight interface.
+*/
+:root {
+  /* Brand / surfaces */
+  --color-bg: #173b91;
+  --color-surface: #fffbdc;
+  --color-surface-alt: #dcf8ff;
+  --color-surface-soft: #fff3b1;
+  --color-border: #1c58a2;
+  --color-border-strong: #ed8a36;
+
+  /* Text */
+  --color-text: #1d315e;
+  --color-text-muted: #425a78;
+  --color-text-inverse: #ffffff;
+
+  /* Accent */
+  --color-primary: #0000cc;
+  --color-primary-hover: #b00087;
+  --color-primary-soft: #bdefff;
+  --color-accent: #ffda43;
+  --color-focus: #e84455;
+
+  /* Status */
+  --color-success: #2f7a57;
+  --color-warning: #a86a1d;
+  --color-danger: #b2453c;
+  --color-info: #2f6f91;
+
+  /* Typography */
+  --font-sans: "Comic Sans MS", "Trebuchet MS", "DejaVu Sans", sans-serif;
+  --font-size-base: 16px;
+  --line-height: 1.5;
+
+  /* Spacing / layout */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius: 4px;
+  --radius-sm: 3px;
+  --shadow: 3px 3px 0 rgba(23, 59, 145, 0.32);
+
+  --content-max: 1120px;
+}
