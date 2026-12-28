@@ -7,3 +7,4 @@ dist/
 .env.*
 __pycache__/
 *.py[cod]
+prototypes/c17/build/

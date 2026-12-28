@@ -22,7 +22,7 @@ from backend.core.config import AppConfig
 from backend.profiles import ProfileManager
 from backend.progress import ProgressTracker
 from backend.settings import SettingsStore
-from kidnet.window import KidNetWindow
+from kidnet.window import KidNetWindow, SkyBanner
 
 
 class NativeAppTests(unittest.TestCase):
@@ -100,6 +100,20 @@ class NativeAppTests(unittest.TestCase):
         self.assertTrue(store.get_system("audio_enabled"))
         self.assertIsNotNone(store.get_profile(profile.id, "large_text"))
 
+    def test_profile_selection_persists_active_learner(self):
+        first = ProfileManager(self.backend.database).create("Alex", "Grade 1")
+        second = ProfileManager(self.backend.database).create("Casey", "Grade 4")
+        self.window.active_profile = first
+        self.window.navigate("profiles")
+        listing = self.window.findChild(QListWidget)
+        listing.setCurrentRow(1)
+        self.window._select_listed_profile(listing)
+        self.assertEqual(self.window.active_profile.id, second.id)
+        self.assertEqual(
+            SettingsStore(self.backend.config.settings_path, self.backend.database).get_system("active_profile_id"),
+            second.id,
+        )
+
     def test_native_window_shows_and_all_primary_routes_open(self):
         profile = ProfileManager(self.backend.database).create("Riley", "Grade 3")
         self.window.active_profile = profile
@@ -111,6 +125,9 @@ class NativeAppTests(unittest.TestCase):
             button for button in self.window.findChildren(QPushButton)
             if button.text().startswith("📚")
         )
+        banner = self.window.findChild(SkyBanner)
+        self.assertIsNotNone(banner)
+        self.assertFalse(banner.pixmap.isNull())
         first_tile.setFocus()
         self.assertTrue(self.window._move_button_focus(first_tile, (1, 0)))
         self.assertNotEqual(self.window.focusWidget(), first_tile)
@@ -119,6 +136,41 @@ class NativeAppTests(unittest.TestCase):
             self.qt_app.processEvents()
             self.assertEqual(self.window.current_route, route)
             self.assertIsNotNone(self.window.stack.currentWidget())
+
+    def test_home_shortcuts_fit_common_window_sizes(self):
+        profile = ProfileManager(self.backend.database).create("Jordan", "Grade 2")
+        self.window.active_profile = profile
+        self.window.navigate("home")
+        self.window.show()
+
+        for width, height in ((820, 600), (1024, 768)):
+            self.window.resize(width, height)
+            self.qt_app.processEvents()
+            page = self.window.stack.currentWidget()
+            tiles = sorted(
+                self.window.findChildren(QPushButton, "homeTile"),
+                key=lambda tile: tile.x(),
+            )
+            self.assertEqual(len(tiles), 3)
+            self.assertTrue(all(tile.y() == tiles[0].y() for tile in tiles))
+            self.assertTrue(all(tile.height() == tiles[0].height() for tile in tiles))
+            self.assertLessEqual(tiles[-1].geometry().right(), page.width())
+            self.assertTrue(all(
+                right.x() - left.geometry().right() - 1 >= 8
+                for left, right in zip(tiles, tiles[1:])
+            ))
+
+        self.window.resize(820, 600)
+        self.window.navigate("profiles")
+        self.qt_app.processEvents()
+        page = self.window.stack.currentWidget()
+        action_labels = {"Add learner", "Edit selected", "Use selected", "Delete selected"}
+        actions = [
+            button for button in self.window.findChildren(QPushButton)
+            if button.text() in action_labels
+        ]
+        self.assertTrue(all(button is not None for button in actions))
+        self.assertTrue(all(button.geometry().right() < page.width() for button in actions))
 
 
 if __name__ == "__main__":

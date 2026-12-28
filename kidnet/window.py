@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFileDialog,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QStackedWidget,
     QVBoxLayout,
@@ -43,73 +45,83 @@ from .audio import AudioService
 
 THEME = """
 QMainWindow, QWidget#rootSurface {
-    background: #07090d;
-    color: #f5f7fa;
-    font-family: "Noto Sans", "Segoe UI", sans-serif;
-}
-QPushButton:checked {
-    background: #172437;
-    border: 3px solid #6ec1ff;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #b8f5fb, stop:0.55 #6ad8eb, stop:1 #47b8da);
+    color: #292047;
+    font-family: "Arial";
 }
 QFrame#sidebar {
-    background: #05070a;
-    border-right: 1px solid rgba(255,255,255,28);
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #7138bd, stop:1 #3d267f);
+    border-right: 5px solid #ff8a24;
 }
-QLabel { color: #f5f7fa; }
-QLabel#brand { font-size: 27px; font-weight: 800; color: #ffffff; }
-QLabel#subtitle, QLabel#muted { color: #9aa5b4; }
-QLabel#pageTitle { font-size: 30px; font-weight: 800; }
-QLabel#sectionTitle { font-size: 21px; font-weight: 750; }
+QLabel { color: #292047; }
+QLabel#brand { font-size: 29px; font-weight: 900; color: #fff3a5; }
+QLabel#subtitle { color: #d7faff; font-size: 13px; font-weight: 800; }
+QLabel#muted { color: #554876; }
+QLabel#pageTitle { color: #53308e; font-family: "Trebuchet MS"; font-size: 30px; font-weight: 900; }
+QLabel#sectionTitle { color: #482b80; font-size: 21px; font-weight: 850; }
 QPushButton {
-    color: #f5f7fa;
-    background: rgba(31, 38, 62, 224);
-    border: 2px solid rgba(220,232,255,46);
-    border-radius: 17px;
+    color: #38245e;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #fff8ae, stop:0.45 #ffe66c, stop:1 #ffc145);
+    border: 3px solid #67449b;
+    border-radius: 19px;
     padding: 11px 16px;
     min-height: 42px;
     font-size: 16px;
-    font-weight: 650;
+    font-weight: 800;
 }
-QPushButton:hover { background: rgba(51, 67, 103, 242); }
+QPushButton:hover {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #d9ff90, stop:1 #66e4d7);
+    border-color: #3a8b86;
+}
 QPushButton:focus {
-    background: #172437;
-    border: 3px solid #6ec1ff;
+    background: #fff3a5;
+    border: 4px solid #ff6d28;
 }
-QPushButton:pressed { background: #24354e; }
-QPushButton:disabled { color: #737e8d; background: #171d28; }
+QPushButton:checked { background: #cbff73; border: 3px solid #ff762e; }
+QPushButton:pressed { background: #ffad43; border-style: inset; }
+QPushButton:disabled { color: #81799a; background: #e6e3ed; }
 QPushButton#navButton {
-    background: transparent;
-    color: #b6c0cd;
-    border: 2px solid transparent;
+    background: rgba(255,255,255,20);
+    color: #fff8dc;
+    border: 2px solid rgba(255,255,255,55);
     text-align: left;
-    padding: 8px 15px;
+    padding: 8px 13px;
+    min-height: 45px;
+    border-radius: 15px;
 }
 QPushButton#navButton:checked, QPushButton#navButton:focus {
-    background: #172437;
-    color: #ffffff;
-    border: 3px solid #6ec1ff;
+    background: #ff8a24;
+    color: #351961;
+    border: 3px solid #fff4aa;
 }
 QPushButton#primary {
-    background: #126da5;
-    border-color: #3ca9e9;
+    color: #fffdf2;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #ff8c35, stop:1 #f45537);
+    border-color: #763b91;
 }
 QFrame#panel {
-    background: rgba(23, 29, 49, 218);
-    border: 1px solid rgba(220,232,255,46);
-    border-radius: 18px;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #fffde5, stop:1 #fff2bd);
+    border: 3px solid #65459a;
+    border-radius: 21px;
+}
+QFrame#homeArt {
+    background: #64d5ed;
+    border: 5px solid #fff2a1;
+    border-radius: 24px;
 }
 QListWidget, QLineEdit, QComboBox, QSpinBox {
-    color: #f5f7fa;
-    background: rgba(14, 18, 33, 240);
-    border: 2px solid rgba(220,232,255,46);
-    border-radius: 10px;
+    color: #292047;
+    background: #fffef1;
+    border: 3px solid #7251a2;
+    border-radius: 12px;
     padding: 8px;
-    selection-background-color: #126da5;
+    selection-background-color: #43cadd;
 }
 QListWidget::item { padding: 10px; }
-QListWidget::item:selected { background: #172437; border: 2px solid #6ec1ff; }
-QCheckBox { spacing: 10px; }
-QCheckBox::indicator { width: 20px; height: 20px; }
+QListWidget::item:selected { color: #38245e; background: #cfff75; border: 2px solid #ff762e; }
+QCheckBox { color: #38245e; spacing: 10px; font-weight: 700; }
+QCheckBox::indicator { width: 21px; height: 21px; border: 2px solid #67449b; border-radius: 5px; background: #fffef1; }
+QCheckBox::indicator:checked { background: #a9ed51; border-color: #4a8d45; }
 QScrollArea { border: none; background: transparent; }
 """
 
@@ -129,6 +141,13 @@ def panel(*children: QWidget) -> QFrame:
     for child in children:
         layout.addWidget(child)
     return frame
+
+
+def page_layout(page: QWidget) -> QVBoxLayout:
+    layout = QVBoxLayout(page)
+    layout.setContentsMargins(8, 8, 8, 8)
+    layout.setSpacing(10)
+    return layout
 
 
 def heading(title: str, subtitle: str = "") -> QWidget:
@@ -354,8 +373,7 @@ class KidNetWindow(QMainWindow):
 
     def _home_page(self) -> QWidget:
         page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(8, 8, 8, 8)
+        layout = page_layout(page)
         label = self.active_profile.name if self.active_profile else "there"
         layout.addWidget(heading(f"Hi, {label}!", "Pick a place to explore. Your learning stays on this device."))
         banner = SkyBanner()
@@ -371,18 +389,25 @@ class KidNetWindow(QMainWindow):
         layout.addWidget(banner)
         layout.addSpacing(18)
 
-        tiles = QHBoxLayout()
         destinations = (
-            ("📚", "Lesson library", "Find a lesson to learn something new.", "lessons"),
-            ("☺", "Learner profiles", "Choose or manage a learner.", "profiles"),
-            ("♡", "Grown-ups", "Review screen-time controls.", "parents"),
+            ("📚", "Lessons", "Find something\nnew to learn.", "lessons"),
+            ("☺", "Learners", "Choose a learner\nprofile.", "profiles"),
+            ("♡", "Grown-ups", "Screen-time\ncontrols.", "parents"),
         )
-        for icon, title, caption, route in destinations:
-            tile = QPushButton(f"{icon}\n\n{title}\n{caption}")
-            tile.setMinimumSize(210, 170)
+        tiles = QGridLayout()
+        tiles.setContentsMargins(0, 0, 0, 0)
+        tiles.setSpacing(10)
+        for column, (icon, title, caption, route) in enumerate(destinations):
+            tile = QPushButton(f"{icon}\n{title}\n{caption}")
+            tile.setObjectName("homeTile")
+            tile.setMinimumWidth(0)
+            tile.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
             tile.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             tile.clicked.connect(lambda checked=False, page=route: self.navigate(page))
-            tiles.addWidget(tile)
+            tiles.addWidget(tile, 0, column)
+        for column in range(len(destinations)):
+            tiles.setColumnStretch(column, 1)
+        tiles.setRowStretch(0, 1)
         layout.addLayout(tiles)
         layout.addStretch(1)
 
@@ -395,7 +420,7 @@ class KidNetWindow(QMainWindow):
 
     def _profiles_page(self) -> QWidget:
         page = QWidget()
-        layout = QVBoxLayout(page)
+        layout = page_layout(page)
         layout.addWidget(heading("Learner profiles", "Local profiles keep each learner’s settings and progress separate."))
         listing = QListWidget()
         profiles = self.profiles.list()
@@ -407,7 +432,9 @@ class KidNetWindow(QMainWindow):
                 listing.setCurrentItem(item)
         layout.addWidget(listing, 1)
 
-        actions = QHBoxLayout()
+        actions = QGridLayout()
+        actions.setHorizontalSpacing(10)
+        actions.setVerticalSpacing(10)
         add = QPushButton("Add learner")
         add.clicked.connect(lambda: self._edit_profile())
         edit = QPushButton("Edit selected")
@@ -417,8 +444,8 @@ class KidNetWindow(QMainWindow):
         use.clicked.connect(lambda: self._select_listed_profile(listing))
         remove = QPushButton("Delete selected")
         remove.clicked.connect(lambda: self._delete_selected_profile(listing))
-        for button in (add, edit, use, remove):
-            actions.addWidget(button)
+        for index, button in enumerate((add, edit, use, remove)):
+            actions.addWidget(button, index // 2, index % 2)
         layout.addLayout(actions)
         self.footer.setText(f"{len(profiles)} profile(s) stored locally")
         return page
@@ -502,7 +529,7 @@ class KidNetWindow(QMainWindow):
 
     def _lessons_page(self) -> QWidget:
         page = QWidget()
-        layout = QVBoxLayout(page)
+        layout = page_layout(page)
         layout.addWidget(heading("Lesson library", "Choose a lesson. Completed lessons are marked in your profile."))
         filters = QHBoxLayout()
         grade_filter = QComboBox()
@@ -572,17 +599,18 @@ class KidNetWindow(QMainWindow):
 
     def _quiz_page(self, template: LessonTemplate, lesson: Lesson) -> QWidget:
         page = QWidget()
-        outer = QVBoxLayout(page)
+        outer = page_layout(page)
         outer.addWidget(heading(lesson.title, f"{template.subject} • {template.grade_band} • {lesson.difficulty}"))
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         content = QWidget()
-        layout = QVBoxLayout(content)
+        layout = page_layout(content)
         answer_groups: list[tuple[object, object, QLabel]] = []
         for index, question in enumerate(lesson.questions, start=1):
             question_box = QFrame()
             question_box.setObjectName("panel")
             q_layout = QVBoxLayout(question_box)
+            q_layout.setSpacing(10)
             prompt = QLabel(f"{index}. {question.prompt}")
             prompt.setObjectName("sectionTitle")
             prompt.setWordWrap(True)
@@ -662,7 +690,7 @@ class KidNetWindow(QMainWindow):
 
     def _parents_page(self) -> QWidget:
         page = QWidget()
-        layout = QVBoxLayout(page)
+        layout = page_layout(page)
         layout.addWidget(heading("Grown-ups", "Screen-time policy and recent learning activity for this profile."))
         if self.active_profile is None:
             layout.addWidget(QLabel("Choose a learner profile first."))
@@ -715,9 +743,9 @@ class KidNetWindow(QMainWindow):
 
     def _settings_page(self) -> QWidget:
         page = QWidget()
-        layout = QVBoxLayout(page)
+        layout = page_layout(page)
         layout.addWidget(heading("Settings", "Preferences are stored locally on this device."))
-        audio = QCheckBox("Enable local music and sound effects")
+        audio = QCheckBox("Enable local audio")
         audio.setChecked(bool(self.settings.get_system("audio_enabled", False)))
         large_text = QCheckBox("Use larger text")
         large_text.setChecked(bool(self.settings.get_system("large_text", False)))
@@ -872,7 +900,7 @@ class KidNetWindow(QMainWindow):
 
     def _games_page(self) -> QWidget:
         page = QWidget()
-        layout = QVBoxLayout(page)
+        layout = page_layout(page)
         layout.addWidget(heading("Games", "Game entries appear here when a game is registered."))
         games = self.games.list()
         if not games:
@@ -889,7 +917,7 @@ class SkyBanner(QFrame):
         self.setObjectName("homeArt")
         self.setMinimumHeight(165)
         self.setMaximumHeight(210)
-        asset = Path(__file__).resolve().parents[1] / "frontend" / "assets" / "kidnet-sky.svg"
+        asset = Path(__file__).resolve().parents[1] / "frontend" / "assets" / "kidnet-cd-world.svg"
         self.pixmap = QPixmap(str(asset))
 
     def paintEvent(self, event) -> None:
@@ -907,6 +935,6 @@ class SkyBanner(QFrame):
                 y = max(0, (scaled.height() - self.height()) // 2)
                 source = QRect(x, y, self.width(), self.height())
                 painter.drawPixmap(self.rect(), scaled, source)
-            painter.fillRect(self.rect(), QColor(7, 10, 22, 86))
+            painter.fillRect(self.rect(), QColor(38, 27, 91, 24))
         finally:
             painter.end()

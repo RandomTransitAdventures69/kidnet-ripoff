@@ -3,11 +3,12 @@
   This caches only the frontend shell/assets (not backend data).
   Keep the list small to avoid unnecessary disk/RAM churn.
 */
-const CACHE_NAME = 'sotoa-shell-v5';
+const CACHE_NAME = 'sotoa-shell-v6';
 const SHELL_ASSETS = [
   './',
   './index.html',
   './assets/kidnet-web-tile.svg',
+  './assets/kidnet-cd-world.svg',
   './assets/kidnet-sky.svg',
   './styles/tokens.css',
   './styles/base.css',

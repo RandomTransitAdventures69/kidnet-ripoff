@@ -33,6 +33,17 @@ For a normal desktop window, use `python3 main.py --windowed`. The first launch 
 
 See [`docs/native-qt.md`](docs/native-qt.md) for native app behavior, data handling, and testing.
 
+## C17 console prototype
+
+A small standalone terminal demo is available separately from the main app:
+
+```sh
+make -C prototypes/c17
+./prototypes/c17/build/kidnet-demo
+```
+
+It includes sample lessons and in-memory progress; it does not replace the Python/Qt app. See [`docs/c17-prototype.md`](docs/c17-prototype.md).
+
 ## Retained web frontend
 
 The existing static frontend remains available and has not been removed:

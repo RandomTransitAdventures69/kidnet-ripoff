@@ -1,6 +1,6 @@
 # KidNet native Qt application
 
-The primary KidNet interface is a native PySide6/Qt Widgets application. Its dark, artwork-led shell, large focusable tiles, and cyan keyboard-focus treatment are original KidNet styling; no source files or artwork are loaded from the MiddleTV reference project.
+The primary KidNet interface is a native PySide6/Qt Widgets application. Its big-screen navigation is paired with original early-2000s CD-software color: glossy orange, aqua, lime, and purple controls, playful framing, and original sky/disc artwork. The MiddleTV project is used only as a broad interaction reference; no source files, logos, or artwork are loaded from it.
 
 ## Run
 
@@ -22,7 +22,7 @@ The first run displays setup and creates a local learner profile. Profiles, per-
 - **Profiles:** create, select, update, and delete local learner profiles.
 - **Grown-ups:** configure daily screen-time policy and view coarse activity events.
 - **Games:** reports registered metadata; no game implementation is included in the repository.
-- **Settings:** persist local display preferences and play a user-selected local audio file through Qt Multimedia. No music or sound assets are bundled.
+- **Settings:** persist global and learner-specific display preferences and play a user-selected local audio file through Qt Multimedia. No music or sound effects are bundled.
 
 Navigation works with focusable controls, Tab/Enter, directional keys, and Escape/Back. Qt Multimedia audio is opt-in. The existing static web app, its assets, and its content files remain in the repository as a separate retained frontend.
 
