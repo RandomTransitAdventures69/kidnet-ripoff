@@ -1,5 +1,11 @@
 CC = cc
-CFLAGS = -std=c17 -Wall -Wextra -Wpedantic -Werror -D_XOPEN_SOURCE=700
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+PLATFORM_DEFS := -D_DARWIN_C_SOURCE
+else
+PLATFORM_DEFS := -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE
+endif
+CFLAGS = -std=c17 -Wall -Wextra -Wpedantic -Werror $(PLATFORM_DEFS)
 GTK_CFLAGS := $(shell pkg-config --cflags gtk4)
 GTK_LIBS := $(shell pkg-config --libs gtk4)
 SQLITE_CFLAGS := $(shell pkg-config --cflags sqlite3 2>/dev/null)
@@ -22,6 +28,7 @@ APP_SRCS = \
 	$(SRC_DIR)/parent.c \
 	$(SRC_DIR)/games.c \
 	$(SRC_DIR)/net.c \
+	$(SRC_DIR)/audio.c \
 	$(SRC_DIR)/ui.c \
 	$(SRC_DIR)/main.c
 
@@ -35,6 +42,7 @@ TEST_SRCS = \
 	$(SRC_DIR)/parent.c \
 	$(SRC_DIR)/games.c \
 	$(SRC_DIR)/net.c \
+	$(SRC_DIR)/audio.c \
 	$(TEST_DIR)/test_kidnet.c
 
 APP_OBJS = $(APP_SRCS:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o)

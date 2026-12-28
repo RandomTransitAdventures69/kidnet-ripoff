@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "audio.h"
 #include "games.h"
 #include "net.h"
 #include "parent.h"
@@ -123,11 +124,14 @@ static const char *kn_grade_at_index(int index) {
 
 static GtkWidget *kn_make_grade_dropdown(void) {
     GtkStringList *list = gtk_string_list_new(NULL);
+    GtkWidget *dropdown;
     int i;
     for (i = 0; i < KN_GRADE_COUNT; i++) {
         gtk_string_list_append(list, kn_grade_at_index(i));
     }
-    return gtk_drop_down_new(G_LIST_MODEL(list), NULL);
+    dropdown = gtk_drop_down_new(G_LIST_MODEL(list), NULL);
+    g_object_unref(list);
+    return dropdown;
 }
 
 static void kn_clear_list_box(GtkWidget *list_box) {
@@ -303,6 +307,7 @@ static void kn_ui_rebuild_subject_filter(KnUi *ui) {
         }
     }
     gtk_drop_down_set_model(GTK_DROP_DOWN(ui->lessons_subject_combo), G_LIST_MODEL(list));
+    g_object_unref(list);
     gtk_drop_down_set_selected(GTK_DROP_DOWN(ui->lessons_subject_combo), 0);
 }
 
@@ -408,6 +413,25 @@ static void kn_ui_refresh_profiles(KnUi *ui) {
     }
 }
 
+static void kn_ui_on_profile_row_selected(G_GNUC_UNUSED GtkListBox *box, GtkListBoxRow *row, gpointer user_data) {
+    KnUi *ui = (KnUi *)user_data;
+    const char *id;
+    KnProfile profile;
+    KnError err;
+    if (row == NULL) return;
+    id = (const char *)g_object_get_data(G_OBJECT(row), "kn-id");
+    if (id == NULL) return;
+    if (kn_profile_get(&ui->app->db, id, &profile, &err)) {
+        int idx = 0;
+        int i;
+        gtk_editable_set_text(GTK_EDITABLE(ui->profile_name_entry), profile.name);
+        for (i = 0; i < KN_GRADE_COUNT; i++) {
+            if (kn_streq(profile.grade_band, kn_grade_at_index(i))) { idx = i; break; }
+        }
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(ui->profile_grade_combo), (guint)idx);
+    }
+}
+
 static void kn_ui_on_profile_add(G_GNUC_UNUSED GtkButton *button, gpointer user_data) {
     KnUi *ui = (KnUi *)user_data;
     const char *name = gtk_editable_get_text(GTK_EDITABLE(ui->profile_name_entry));
@@ -509,15 +533,24 @@ static void kn_ui_on_home_parents(G_GNUC_UNUSED GtkButton *button, gpointer user
     kn_ui_show_page((KnUi *)user_data, KN_PAGE_PARENTS);
 }
 
+static void kn_ui_free_quiz_groups(KnUi *ui) {
+    if (ui->quiz_option_groups != NULL) {
+        guint i;
+        for (i = 0; i < ui->quiz_option_groups->len; i++) {
+            GPtrArray *group = (GPtrArray *)g_ptr_array_index(ui->quiz_option_groups, i);
+            g_ptr_array_unref(group);
+        }
+        g_ptr_array_unref(ui->quiz_option_groups);
+        ui->quiz_option_groups = NULL;
+    }
+}
+
 static void kn_ui_clear_quiz(KnUi *ui) {
     GtkWidget *child;
     while ((child = gtk_widget_get_first_child(ui->quiz_questions_box)) != NULL) {
         gtk_box_remove(GTK_BOX(ui->quiz_questions_box), child);
     }
-    if (ui->quiz_option_groups != NULL) {
-        g_ptr_array_unref(ui->quiz_option_groups);
-        ui->quiz_option_groups = NULL;
-    }
+    kn_ui_free_quiz_groups(ui);
 }
 
 static void kn_ui_open_lesson(KnUi *ui, const char *template_id, const char *lesson_id) {
@@ -817,6 +850,26 @@ static void kn_ui_apply_large_text(KnUi *ui) {
     } else {
         gtk_widget_remove_css_class(GTK_WIDGET(ui->window), "large-text");
     }
+    gtk_stack_set_transition_type(GTK_STACK(ui->content_stack),
+                                  ui->app->settings.reduce_motion ? GTK_STACK_TRANSITION_TYPE_NONE : GTK_STACK_TRANSITION_TYPE_CROSSFADE);
+}
+
+static void kn_ui_on_music_play(G_GNUC_UNUSED GtkButton *button, gpointer user_data) {
+    KnUi *ui = (KnUi *)user_data;
+    const char *path = gtk_editable_get_text(GTK_EDITABLE(ui->settings_music_entry));
+    bool enabled = gtk_check_button_get_active(GTK_CHECK_BUTTON(ui->settings_audio_check));
+    KnError err;
+    if (!kn_audio_play(path, enabled, &err)) {
+        gtk_label_set_text(GTK_LABEL(ui->settings_status), err.message);
+        return;
+    }
+    gtk_label_set_text(GTK_LABEL(ui->settings_status), "Playing local music...");
+}
+
+static void kn_ui_on_music_stop(G_GNUC_UNUSED GtkButton *button, gpointer user_data) {
+    KnUi *ui = (KnUi *)user_data;
+    kn_audio_stop();
+    gtk_label_set_text(GTK_LABEL(ui->settings_status), "Music stopped.");
 }
 
 static void kn_ui_on_settings_save(G_GNUC_UNUSED GtkButton *button, gpointer user_data) {
@@ -1088,6 +1141,7 @@ static void kn_ui_build_lessons(KnUi *ui) {
             gtk_string_list_append(grades, kn_grade_at_index(i));
         }
         gtk_drop_down_set_model(GTK_DROP_DOWN(ui->lessons_grade_combo), G_LIST_MODEL(grades));
+        g_object_unref(grades);
         gtk_drop_down_set_selected(GTK_DROP_DOWN(ui->lessons_grade_combo), 0);
     }
 
@@ -1178,6 +1232,7 @@ static void kn_ui_build_profiles(KnUi *ui) {
 
     ui->profiles_list = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(ui->profiles_list), GTK_SELECTION_SINGLE);
+    g_signal_connect(ui->profiles_list, "row-selected", G_CALLBACK(kn_ui_on_profile_row_selected), ui);
     gtk_frame_set_child(GTK_FRAME(list_frame), kn_ui_scrolled(ui->profiles_list));
     gtk_widget_set_vexpand(list_frame, TRUE);
 
@@ -1300,7 +1355,7 @@ static void kn_ui_build_settings(KnUi *ui) {
     GtkWidget *import_btn = gtk_button_new_with_label("Import");
     GtkWidget *about = gtk_label_new("KidNet C17/GTK4. Lessons, profiles, progress, and controls are stored locally. No account required.");
 
-    ui->settings_audio_check = gtk_check_button_new_with_label("Enable local audio cues (visual/app setting)");
+    ui->settings_audio_check = gtk_check_button_new_with_label("Enable local audio");
     ui->settings_large_text_check = gtk_check_button_new_with_label("Use larger text for the app");
     ui->settings_reduce_motion_check = gtk_check_button_new_with_label("Reduce motion");
     ui->settings_learner_large_text_check = gtk_check_button_new_with_label("Use larger text for this learner");
@@ -1338,8 +1393,21 @@ static void kn_ui_build_settings(KnUi *ui) {
     gtk_box_append(GTK_BOX(box), ui->settings_large_text_check);
     gtk_box_append(GTK_BOX(box), ui->settings_reduce_motion_check);
     gtk_box_append(GTK_BOX(box), ui->settings_learner_large_text_check);
-    gtk_box_append(GTK_BOX(box), gtk_label_new("Local music file path:"));
-    gtk_box_append(GTK_BOX(box), ui->settings_music_entry);
+    {
+        GtkWidget *music_buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        GtkWidget *play_music_btn = gtk_button_new_with_label("Play music");
+        GtkWidget *stop_music_btn = gtk_button_new_with_label("Stop music");
+        GtkWidget *choose_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        g_signal_connect(play_music_btn, "clicked", G_CALLBACK(kn_ui_on_music_play), ui);
+        g_signal_connect(stop_music_btn, "clicked", G_CALLBACK(kn_ui_on_music_stop), ui);
+        gtk_widget_set_hexpand(ui->settings_music_entry, TRUE);
+        gtk_box_append(GTK_BOX(music_buttons), play_music_btn);
+        gtk_box_append(GTK_BOX(music_buttons), stop_music_btn);
+        gtk_box_append(GTK_BOX(choose_row), ui->settings_music_entry);
+        gtk_box_append(GTK_BOX(box), gtk_label_new("Optional local music file path (not bundled):"));
+        gtk_box_append(GTK_BOX(box), choose_row);
+        gtk_box_append(GTK_BOX(box), music_buttons);
+    }
     gtk_box_append(GTK_BOX(box), save_btn);
     gtk_box_append(GTK_BOX(box), ui->settings_status);
     gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
@@ -1544,15 +1612,8 @@ int kn_ui_run(int argc, char **argv, KnApp *app) {
     g_signal_connect(gtk_app, "activate", G_CALLBACK(kn_ui_activate), &ui);
     status = g_application_run(G_APPLICATION(gtk_app), argc, argv);
 
-    if (ui.quiz_option_groups != NULL) {
-        guint i;
-        for (i = 0; i < ui.quiz_option_groups->len; i++) {
-            GPtrArray *group = (GPtrArray *)g_ptr_array_index(ui.quiz_option_groups, i);
-            g_ptr_array_unref(group);
-        }
-        g_ptr_array_unref(ui.quiz_option_groups);
-        ui.quiz_option_groups = NULL;
-    }
+    kn_audio_stop();
+    kn_ui_free_quiz_groups(&ui);
     g_object_unref(gtk_app);
     return status;
 }

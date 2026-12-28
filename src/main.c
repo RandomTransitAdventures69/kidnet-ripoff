@@ -1,6 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 #include "content.h"
 #include "db.h"
@@ -37,12 +42,60 @@ static bool kn_resolve_paths(KnApp *app, const char *data_dir_arg, const char *c
     } else if (env_content != NULL && env_content[0] != '\0') {
         (void)kn_snprintf(app->paths.content_dir, sizeof(app->paths.content_dir), "%s", env_content);
     } else {
+        bool found = false;
         if (getcwd(cwd, sizeof(cwd)) == NULL) {
             (void)kn_snprintf(cwd, sizeof(cwd), ".");
         }
         if (!kn_path_join(app->paths.content_dir, sizeof(app->paths.content_dir), cwd, "content_samples")) {
             kn_error_set(err, "Unable to resolve content directory");
             return false;
+        }
+        {
+            DIR *dp = opendir(app->paths.content_dir);
+            if (dp != NULL) {
+                closedir(dp);
+                found = true;
+            }
+        }
+        if (!found) {
+            /* Try relative to executable location (e.g. build/kidnet -> ../content_samples) */
+            char exe_path[KN_MAX_PATH];
+            char exe_dir[KN_MAX_PATH];
+            exe_path[0] = '\0';
+#ifdef __APPLE__
+            {
+                uint32_t size = (uint32_t)sizeof(exe_path);
+                if (_NSGetExecutablePath(exe_path, &size) != 0) {
+                    exe_path[0] = '\0';
+                }
+            }
+#else
+            {
+                ssize_t n = readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1U);
+                if (n > 0) {
+                    exe_path[n] = '\0';
+                }
+            }
+#endif
+            if (exe_path[0] != '\0') {
+                char *slash = strrchr(exe_path, '/');
+                if (slash != NULL) {
+                    size_t len = (size_t)(slash - exe_path);
+                    if (len < sizeof(exe_dir)) {
+                        char candidate[KN_MAX_PATH];
+                        memcpy(exe_dir, exe_path, len);
+                        exe_dir[len] = '\0';
+                        if (kn_path_join(candidate, sizeof(candidate), exe_dir, "../content_samples")) {
+                            DIR *dp = opendir(candidate);
+                            if (dp != NULL) {
+                                closedir(dp);
+                                (void)kn_snprintf(app->paths.content_dir, sizeof(app->paths.content_dir), "%s", candidate);
+                                found = true;
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

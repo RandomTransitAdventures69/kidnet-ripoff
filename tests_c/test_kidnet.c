@@ -4,6 +4,10 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <sys/wait.h>
 
 #include "../src/content.h"
 #include "../src/db.h"
@@ -168,6 +172,61 @@ static void test_content_load(void) {
     kn_content_store_free(&store);
 }
 
+static void test_http_loopback(void) {
+    int server_fd;
+    struct sockaddr_in addr;
+    socklen_t addr_len = sizeof(addr);
+    int port;
+    pid_t pid;
+    char url[128];
+    char body[512];
+    KnHttpResult result;
+    KnError err;
+    int status = 0;
+
+    server_fd = socket(AF_INET, SOCK_STREAM, 0);
+    assert(server_fd >= 0);
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = 0;
+    assert(bind(server_fd, (struct sockaddr *)&addr, sizeof(addr)) == 0);
+    assert(listen(server_fd, 1) == 0);
+    assert(getsockname(server_fd, (struct sockaddr *)&addr, &addr_len) == 0);
+    port = (int)ntohs(addr.sin_port);
+
+    pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        int client = accept(server_fd, NULL, NULL);
+        if (client >= 0) {
+            char req[512];
+            ssize_t r = recv(client, req, sizeof(req) - 1U, 0);
+            if (r > 0) {
+                const char *json_body = "{\"template_id\":\"net-ok\"}";
+                char resp[512];
+                int n = (int)snprintf(resp, sizeof(resp),
+                                     "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                                     strlen(json_body), json_body);
+                if (n > 0) {
+                    ssize_t sent = send(client, resp, (size_t)n, 0);
+                    (void)sent;
+                }
+            }
+            close(client);
+        }
+        close(server_fd);
+        _exit(0);
+    }
+    close(server_fd);
+    (void)kn_snprintf(url, sizeof(url), "http://127.0.0.1:%d/lesson.json", port);
+    assert(kn_net_http_get(url, body, sizeof(body), &result, &err));
+    assert(result.status_code == 200);
+    assert(strstr(body, "net-ok") != NULL);
+    assert(waitpid(pid, &status, 0) == pid);
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
 static void test_net_url_validation(void) {
     KnHttpResult result;
     KnError err;
@@ -183,6 +242,7 @@ int main(void) {
     test_settings_and_parent();
     test_content_load();
     test_net_url_validation();
+    test_http_loopback();
     printf("All KidNet C tests passed.\n");
     return 0;
 }
