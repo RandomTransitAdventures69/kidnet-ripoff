@@ -26,6 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--source", default=str(_default_source()), help="Path to KidNet source checkout (default: repo root).")
     p.add_argument("--prefix", help="Install prefix (default depends on mode).")
     p.add_argument("--data-dir", help="Data directory (default depends on mode).")
+    p.add_argument("--bin-dir", help="Launcher directory (standalone mode; default: ~/.local/bin).")
+    p.add_argument("--desktop-dir", help="Desktop entry directory (standalone mode; default: ~/.local/share/applications).")
     p.add_argument("--no-venv", action="store_true", help="Do not create a virtualenv; use the current Python environment.")
     p.add_argument(
         "--kiosk-user-service",
@@ -67,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
             source_dir=source,
             prefix=args.prefix,
             data_dir=args.data_dir,
+            bin_dir=args.bin_dir,
+            desktop_dir=args.desktop_dir,
             create_venv=not args.no_venv,
             force=args.force,
             dry_run=args.dry_run,

@@ -71,6 +71,8 @@ class InstallPlan:
         prefix: str | Path | None = None,
         data_dir: str | Path | None = None,
         *,
+        bin_dir: str | Path | None = None,
+        desktop_dir: str | Path | None = None,
         create_venv: bool = True,
         force: bool = False,
         dry_run: bool = False,
@@ -83,14 +85,16 @@ class InstallPlan:
             if data_dir
             else Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "you-support-sotoa"
         )
+        bin_path = Path(bin_dir).expanduser() if bin_dir else (Path.home() / ".local" / "bin")
+        desktop_path = Path(desktop_dir).expanduser() if desktop_dir else (Path.home() / ".local" / "share" / "applications")
         return cls(
             mode="standalone",
             source_dir=source_dir.resolve(),
             prefix=prefix_path.resolve(),
             data_dir=data_path.resolve(),
             content_dir=(prefix_path / DEFAULT_CONTENT_DIR_NAME).resolve(),
-            bin_dir=(Path.home() / ".local" / "bin").resolve(),
-            desktop_dir=(Path.home() / ".local" / "share" / "applications").resolve(),
+            bin_dir=bin_path.resolve(),
+            desktop_dir=desktop_path.resolve(),
             systemd_user_dir=(Path.home() / ".config" / "systemd" / "user").resolve(),
             create_venv=create_venv,
             install_systemd_user_service=False,
