@@ -23,9 +23,17 @@ bool kn_progress_record(KnDb *db, const char *profile_id, const char *lesson_id,
     if (!kn_profile_exists(db, profile_id, err)) {
         return false;
     }
-    if (lesson_id[0] == '\0') {
-        kn_error_set(err, "Lesson id cannot be empty");
-        return false;
+    {
+        char clean_lesson[KN_MAX_ID];
+        if (kn_snprintf(clean_lesson, sizeof(clean_lesson), "%s", lesson_id) < 0) {
+            kn_error_set(err, "Lesson id is too long");
+            return false;
+        }
+        kn_trim(clean_lesson);
+        if (clean_lesson[0] == '\0') {
+            kn_error_set(err, "Lesson id cannot be empty");
+            return false;
+        }
     }
     if (!isfinite(score) || !isfinite(max_score) || max_score <= 0.0 || score < 0.0 || score > max_score) {
         kn_error_set(err, "Score must be between zero and a positive maximum score");
@@ -87,14 +95,11 @@ bool kn_progress_list(KnDb *db, const char *profile_id, const char *lesson_id, K
     if (lesson_id != NULL) {
         sqlite3_bind_text(stmt, 2, lesson_id, -1, SQLITE_TRANSIENT);
     }
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+    while (out->count < (sizeof(out->items) / sizeof(out->items[0])) && (rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         KnAttempt *a;
         const unsigned char *pid;
         const unsigned char *lid;
         const unsigned char *at;
-        if (out->count >= (sizeof(out->items) / sizeof(out->items[0]))) {
-            break;
-        }
         a = &out->items[out->count++];
         a->id = sqlite3_column_int64(stmt, 0);
         pid = sqlite3_column_text(stmt, 1);
@@ -106,6 +111,9 @@ bool kn_progress_list(KnDb *db, const char *profile_id, const char *lesson_id, K
         (void)kn_snprintf(a->profile_id, sizeof(a->profile_id), "%s", pid != NULL ? (const char *)pid : "");
         (void)kn_snprintf(a->lesson_id, sizeof(a->lesson_id), "%s", lid != NULL ? (const char *)lid : "");
         (void)kn_snprintf(a->attempted_at, sizeof(a->attempted_at), "%s", at != NULL ? (const char *)at : "");
+    }
+    if (rc == SQLITE_ROW) {
+        rc = SQLITE_DONE;
     }
     sqlite3_finalize(stmt);
     if (rc != SQLITE_DONE) {
@@ -121,6 +129,7 @@ bool kn_progress_completed(KnDb *db, const char *profile_id, char ids[][KN_MAX_I
     sqlite3_stmt *stmt = NULL;
     int rc;
     size_t count = 0U;
+    size_t stored = 0U;
     if (db == NULL || db->handle == NULL || profile_id == NULL || out_count == NULL) {
         kn_error_set(err, "Invalid completion request");
         return false;
@@ -139,10 +148,14 @@ bool kn_progress_completed(KnDb *db, const char *profile_id, char ids[][KN_MAX_I
     sqlite3_bind_text(stmt, 1, profile_id, -1, SQLITE_TRANSIENT);
     while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         const unsigned char *lid = sqlite3_column_text(stmt, 0);
-        if (count < max_ids && ids != NULL && lid != NULL) {
-            (void)kn_snprintf(ids[count], KN_MAX_ID, "%s", (const char *)lid);
+        if (lid != NULL) {
+            count++;
+            if (stored < max_ids && ids != NULL) {
+                if (kn_snprintf(ids[stored], KN_MAX_ID, "%s", (const char *)lid) >= 0) {
+                    stored++;
+                }
+            }
         }
-        count++;
     }
     sqlite3_finalize(stmt);
     if (rc != SQLITE_DONE) {

@@ -24,6 +24,23 @@ bool kn_grade_band_valid(const char *grade_band) {
     return false;
 }
 
+static bool kn_validate_prefs(const char *prefs, KnError *err) {
+    const char *p = prefs;
+    if (strlen(prefs) >= 1024U) {
+        kn_error_set(err, "Profile preferences JSON is too large");
+        return false;
+    }
+    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
+    if (*p != '{') {
+        kn_error_set(err, "Profile preferences must be a JSON object");
+        return false;
+    }
+    if (!kn_json_validate(prefs, err)) {
+        return false;
+    }
+    return true;
+}
+
 static bool kn_profile_from_stmt(sqlite3_stmt *stmt, KnProfile *out) {
     const unsigned char *id = sqlite3_column_text(stmt, 0);
     const unsigned char *name = sqlite3_column_text(stmt, 1);
@@ -55,7 +72,10 @@ bool kn_profile_create(KnDb *db, const char *name, const char *grade_band, const
         kn_error_set(err, "Invalid profile arguments");
         return false;
     }
-    (void)kn_snprintf(clean_name, sizeof(clean_name), "%s", name);
+    if (kn_snprintf(clean_name, sizeof(clean_name), "%s", name) < 0) {
+        kn_error_set(err, "Profile name is too long");
+        return false;
+    }
     kn_trim(clean_name);
     if (clean_name[0] == '\0') {
         kn_error_set(err, "Profile name cannot be empty");
@@ -65,7 +85,13 @@ bool kn_profile_create(KnDb *db, const char *name, const char *grade_band, const
         kn_error_set(err, "Unsupported grade band");
         return false;
     }
-    (void)kn_uuid4(id, sizeof(id));
+    if (!kn_validate_prefs(prefs, err)) {
+        return false;
+    }
+    if (kn_uuid4(id, sizeof(id)) == NULL) {
+        kn_error_set(err, "Unable to generate profile id");
+        return false;
+    }
     (void)kn_utc_now(now, sizeof(now));
     rc = sqlite3_prepare_v2(db->handle,
                             "INSERT INTO profiles (id,name,grade_band,preferences_json,created_at,updated_at) "
@@ -132,22 +158,22 @@ bool kn_profile_list(KnDb *db, KnProfileList *out, KnError *err) {
     out->count = 0U;
     rc = sqlite3_prepare_v2(db->handle,
                             "SELECT id,name,grade_band,preferences_json,created_at,updated_at "
-                            "FROM profiles ORDER BY name COLLATE NOCASE, id",
+                            "FROM profiles ORDER BY name, id",
                             -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
         kn_error_setf(err, "Database error", sqlite3_errmsg(db->handle));
         return false;
     }
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
-        if (out->count >= (sizeof(out->items) / sizeof(out->items[0]))) {
-            break;
-        }
+    while (out->count < (sizeof(out->items) / sizeof(out->items[0])) && (rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         if (!kn_profile_from_stmt(stmt, &out->items[out->count])) {
             sqlite3_finalize(stmt);
             kn_error_set(err, "Invalid profile record");
             return false;
         }
         out->count++;
+    }
+    if (rc == SQLITE_ROW) {
+        rc = SQLITE_DONE;
     }
     sqlite3_finalize(stmt);
     if (rc != SQLITE_DONE) {
@@ -172,7 +198,10 @@ bool kn_profile_update(KnDb *db, const char *id, const char *name, const char *g
         return false;
     }
     if (name != NULL) {
-        (void)kn_snprintf(clean_name, sizeof(clean_name), "%s", name);
+        if (kn_snprintf(clean_name, sizeof(clean_name), "%s", name) < 0) {
+            kn_error_set(err, "Profile name is too long");
+            return false;
+        }
         kn_trim(clean_name);
         if (clean_name[0] == '\0') {
             kn_error_set(err, "Profile name cannot be empty");
@@ -186,6 +215,9 @@ bool kn_profile_update(KnDb *db, const char *id, const char *name, const char *g
     new_prefs = preferences_json != NULL ? preferences_json : existing.preferences_json;
     if (!kn_grade_band_valid(new_grade)) {
         kn_error_set(err, "Unsupported grade band");
+        return false;
+    }
+    if (!kn_validate_prefs(new_prefs, err)) {
         return false;
     }
     (void)kn_utc_now(now, sizeof(now));

@@ -1,5 +1,6 @@
 #include "parent.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -29,8 +30,8 @@ bool kn_parent_set_policy(KnDb *db, const char *profile_id, bool enabled, int da
     if (!kn_profile_exists(db, profile_id, err)) {
         return false;
     }
-    if (daily_limit_minutes < -1 || daily_limit_minutes > 1440) {
-        kn_error_set(err, "Daily limit must be between 0 and 1440 minutes");
+    if (daily_limit_minutes < -1 || daily_limit_minutes > INT_MAX / 60) {
+        kn_error_set(err, "Daily limit must be a non-negative integer (or -1 for no limit)");
         return false;
     }
     (void)kn_utc_now(now, sizeof(now));
@@ -157,6 +158,10 @@ bool kn_parent_list_activity(KnDb *db, const char *profile_id, size_t limit, KnA
     if (!kn_profile_exists(db, profile_id, err)) {
         return false;
     }
+    if (limit == 0U) {
+        kn_error_set(err, "limit must be a positive integer");
+        return false;
+    }
     out->count = 0U;
     rc = sqlite3_prepare_v2(db->handle,
                             "SELECT profile_id,event_type,duration_seconds,occurred_at FROM activity_events "
@@ -166,16 +171,16 @@ bool kn_parent_list_activity(KnDb *db, const char *profile_id, size_t limit, KnA
         kn_error_setf(err, "Database error", sqlite3_errmsg(db->handle));
         return false;
     }
+    if (limit > (sizeof(out->items) / sizeof(out->items[0]))) {
+        limit = (sizeof(out->items) / sizeof(out->items[0]));
+    }
     sqlite3_bind_text(stmt, 1, profile_id, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int64(stmt, 2, (sqlite3_int64)(limit == 0U ? 100U : limit));
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+    sqlite3_bind_int64(stmt, 2, (sqlite3_int64)limit);
+    while (out->count < (sizeof(out->items) / sizeof(out->items[0])) && (rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         KnActivityEvent *ev;
         const unsigned char *pid;
         const unsigned char *type;
         const unsigned char *at;
-        if (out->count >= (sizeof(out->items) / sizeof(out->items[0]))) {
-            break;
-        }
         ev = &out->items[out->count++];
         pid = sqlite3_column_text(stmt, 0);
         type = sqlite3_column_text(stmt, 1);
@@ -184,6 +189,9 @@ bool kn_parent_list_activity(KnDb *db, const char *profile_id, size_t limit, KnA
         (void)kn_snprintf(ev->profile_id, sizeof(ev->profile_id), "%s", pid != NULL ? (const char *)pid : "");
         (void)kn_snprintf(ev->event_type, sizeof(ev->event_type), "%s", type != NULL ? (const char *)type : "");
         (void)kn_snprintf(ev->occurred_at, sizeof(ev->occurred_at), "%s", at != NULL ? (const char *)at : "");
+    }
+    if (rc == SQLITE_ROW) {
+        rc = SQLITE_DONE;
     }
     sqlite3_finalize(stmt);
     if (rc != SQLITE_DONE) {
@@ -194,42 +202,34 @@ bool kn_parent_list_activity(KnDb *db, const char *profile_id, size_t limit, KnA
     return true;
 }
 
+static bool kn_gmtime_safe(time_t t, struct tm *out) {
+#if defined(_POSIX_THREAD_SAFE_FUNCTIONS)
+    return gmtime_r(&t, out) != NULL;
+#else
+    struct tm *tmp = gmtime(&t);
+    if (tmp == NULL) return false;
+    *out = *tmp;
+    return true;
+#endif
+}
+
 static void kn_today_range_utc(char *start, size_t start_size, char *end, size_t end_size) {
     time_t now = time(NULL);
     struct tm tmv;
     struct tm end_tm;
     time_t start_epoch;
     time_t end_epoch;
-#if defined(_POSIX_THREAD_SAFE_FUNCTIONS)
-    (void)gmtime_r(&now, &tmv);
-#else
-    {
-        struct tm *tmp = gmtime(&now);
-        if (tmp != NULL) {
-            tmv = *tmp;
-        } else {
-            memset(&tmv, 0, sizeof(tmv));
-        }
+    memset(&tmv, 0, sizeof(tmv));
+    memset(&end_tm, 0, sizeof(end_tm));
+    if (!kn_gmtime_safe(now, &tmv)) {
+        now = 0;
+        (void)kn_gmtime_safe(now, &tmv);
     }
-#endif
-    (void)snprintf(start, start_size, "%04d-%02d-%02dT00:00:00Z", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
-    /* Compute next-day boundary by advancing from current UTC midnight in epoch seconds.
-     * We derive midnight epoch using the day offset from now. */
     start_epoch = now - (time_t)((tmv.tm_hour * 3600) + (tmv.tm_min * 60) + tmv.tm_sec);
     end_epoch = start_epoch + 86400;
-#if defined(_POSIX_THREAD_SAFE_FUNCTIONS)
-    (void)gmtime_r(&end_epoch, &end_tm);
-#else
-    {
-        struct tm *tmp2 = gmtime(&end_epoch);
-        if (tmp2 != NULL) {
-            end_tm = *tmp2;
-        } else {
-            memset(&end_tm, 0, sizeof(end_tm));
-        }
-    }
-#endif
-    (void)snprintf(end, end_size, "%04d-%02d-%02dT00:00:00Z", end_tm.tm_year + 1900, end_tm.tm_mon + 1, end_tm.tm_mday);
+    (void)kn_gmtime_safe(end_epoch, &end_tm);
+    (void)snprintf(start, start_size, "%04d-%02d-%02dT00:00:00+00:00", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
+    (void)snprintf(end, end_size, "%04d-%02d-%02dT00:00:00+00:00", end_tm.tm_year + 1900, end_tm.tm_mon + 1, end_tm.tm_mday);
 }
 
 bool kn_parent_status_today(KnDb *db, const char *profile_id, KnScreenTimeStatus *out, KnError *err) {

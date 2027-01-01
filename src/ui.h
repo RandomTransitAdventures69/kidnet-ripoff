@@ -5,6 +5,7 @@
 
 #include "content.h"
 #include "db.h"
+#include "games.h"
 #include "settings.h"
 #include "util.h"
 
@@ -13,6 +14,7 @@ typedef struct {
     char content_dir[KN_MAX_PATH];
     char settings_path[KN_MAX_PATH];
     char db_path[KN_MAX_PATH];
+    char banner_path[KN_MAX_PATH];
 } KnAppPaths;
 
 typedef struct {
@@ -20,6 +22,8 @@ typedef struct {
     KnDb db;
     KnSettings settings;
     KnContentStore content;
+    KnGameRegistry games;
+    bool windowed;
     char active_profile_id[KN_MAX_ID];
     int64_t lesson_started_epoch;
     char active_lesson_id[KN_MAX_ID];

@@ -1,10 +1,12 @@
 #include "audio.h"
 
+#include <errno.h>
 #include <signal.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static pid_t kn_audio_pid = -1;
@@ -30,8 +32,25 @@ static bool kn_which(const char *name, char *out, size_t out_size) {
 
 void kn_audio_stop(void) {
     if (kn_audio_pid > 0) {
+        int i;
+        bool reaped = false;
         (void)kill(kn_audio_pid, SIGTERM);
-        (void)waitpid(kn_audio_pid, NULL, WNOHANG);
+        for (i = 0; i < 25; i++) {
+            struct timespec ts;
+            if (waitpid(kn_audio_pid, NULL, WNOHANG) == kn_audio_pid) {
+                reaped = true;
+                break;
+            }
+            ts.tv_sec = 0;
+            ts.tv_nsec = 20000000L; /* 20 ms */
+            (void)nanosleep(&ts, NULL);
+        }
+        if (!reaped) {
+            (void)kill(kn_audio_pid, SIGKILL);
+            while (waitpid(kn_audio_pid, NULL, 0) < 0) {
+                if (errno != EINTR) break;
+            }
+        }
         kn_audio_pid = -1;
     }
 }
