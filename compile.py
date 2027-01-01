@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 import argparse
 import os
 import shutil
@@ -40,15 +39,12 @@ def main():
     do_test = args.test or args.all
     do_san = args.sanitizer or args.all
     do_smoke = args.headless_smoke or args.all
-
     if do_test:
         run(["make", "test"], root, env)
     if do_san:
         run(["make", "test-sanitizer"], root, env)
     if do_smoke:
         run(["make", "test-ui-smoke"], root, env)
-
-    print("Build completed successfully.")
     return 0
 
 
