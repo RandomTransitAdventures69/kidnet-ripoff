@@ -1,6 +1,6 @@
 # KidNet
 
-Offline-first educational platform for Linux.
+Offline-first educational desktop app for Linux (also builds on macOS with Homebrew dependencies).
 
 ## Goals
 - Low RAM usage (priority)
@@ -10,74 +10,125 @@ Offline-first educational platform for Linux.
 - Local profiles
 - Clean, friendly, accessible interface
 
-## Repository layout
+## Native C application (primary)
 
-- `kidnet/` — native Qt Widgets application
-- `backend/` — reusable Python services and SQLite persistence
-- `content_samples/` — data-driven lesson templates, also used by the native app
-- `frontend/` — retained static frontend and original SVG artwork
-- `docs/` — architecture and interface notes
+KidNet is a native C17 + GTK 4 application. It opens as a kid-friendly desktop app, stores data locally in SQLite/JSON, loads lesson templates from JSON files, and runs without a network service.
 
-## Native application
+### Dependencies
 
-KidNet's primary interface is the native PySide6 application. It opens full screen by default, supports keyboard navigation, and stores local profiles, settings, and progress using the existing backend.
+- C compiler with C17 support (`cc`/`clang`/`gcc`)
+- GTK 4 development files (`gtk4`, GTK 4.10+ recommended for native file/alert dialogs)
+- SQLite3 development files
+- `pkg-config`
+- `make`
 
-Install the Qt dependency and launch from the repository root:
-
-```bash
-python3 -m pip install -r requirements.txt
-python3 main.py
-```
-
-For a normal desktop window, use `python3 main.py --windowed`. The first launch asks you to create a learner profile. The app reads lessons from `content_samples/` by default; `--content-dir PATH` can select another folder of schema-version-1 lesson JSON. `--data-dir PATH` selects a separate local data directory.
-
-See [`docs/native-qt.md`](docs/native-qt.md) for native app behavior, data handling, and testing.
-
-## C17 GUI prototype
-
-A standalone Nuklear + GLFW graphical prototype is available separately from the main app:
+macOS (Homebrew):
 
 ```sh
-make -C prototypes/c17
-make -C prototypes/c17 run
+brew install gtk4 sqlite pkg-config
 ```
 
-It includes sample quizzes and in-memory progress; it does not replace the Python/Qt app. See [`prototypes/c17/README.md`](prototypes/c17/README.md) for dependencies and details.
+Debian/Ubuntu:
 
-## Retained web frontend
-
-The existing static frontend remains available and has not been removed:
-
-- Plain HTML, CSS, and ES modules (no bundler required)
-- Hash-based routing
-- Screens loaded on demand (dynamic `import()`)
-- Mock data isolated in `frontend/src/api/mock-data.js`
-- Backend API adapter isolated in `frontend/src/api/client.js`
-
-### Run the web frontend locally
-
-From the repository root:
-
-```bash
-cd frontend
-python3 -m http.server 8000
+```sh
+sudo apt install build-essential pkg-config libgtk-4-dev libsqlite3-dev
 ```
 
-Then open `http://localhost:8000`.
+### Build
 
-You can also open `frontend/index.html` directly, but module loading and service-worker behavior are more reliable when served over HTTP.
+```sh
+make
+```
 
-This serves the static frontend only; it uses mock data unless a compatible backend API is separately running. To run it as an optional user-level systemd service on Linux, see [`docs/systemd.md`](docs/systemd.md). No service is installed or enabled by tests.
+This produces `build/kidnet`.
 
-### Retained web frontend integration
+### Run
 
-The retained web frontend still expects a compatible local REST API, which this repository does not currently provide. Its proposed API contract is documented in `docs/frontend-architecture.md` and its adapter is `frontend/src/api/client.js`. The native Qt app instead calls the local Python backend directly.
+```sh
+make run
+# or
+./build/kidnet
+```
 
-By default the UI uses mock data when the backend is unavailable. Set `localStorage.setItem('sotoa:useMock', 'false')` and configure `localStorage.setItem('sotoa:apiBase', 'http://127.0.0.1:PORT')` to use a real backend.
+Options:
 
-## Development notes
+```text
+--data-dir PATH     Local data directory (default: $XDG_DATA_HOME/you-support-sotoa or ~/.local/share/you-support-sotoa)
+--content-dir PATH  Directory containing lesson template JSON files (default: ./content_samples)
+--windowed          Open in a normal 1180x780 window instead of full screen
+-h, --help          Show this help message
+```
 
-- Do not put educational business logic in the frontend.
-- Do not add a separate database in the frontend.
-- Keep screen modules small and lazy-loaded.
-- Measure memory before adding features.
+Environment overrides:
+
+- `KIDNET_DATA_DIR`
+- `KIDNET_CONTENT_DIR`
+- `XDG_DATA_HOME` (used for the default data location when `KIDNET_DATA_DIR` / `--data-dir` is not set)
+
+The first launch shows setup and asks for a learner name/grade band. Local data is stored in:
+
+- `<data-dir>/data.sqlite3` (profiles, progress, parent controls/activity)
+- `<data-dir>/settings.json` (system/app settings)
+
+### Tests
+
+```sh
+make test
+make test-sanitizer
+make test-ui-smoke
+```
+
+- `make test` runs the C unit/integration tests (`build/kidnet-tests`).
+- `make test-sanitizer` builds and runs core tests with AddressSanitizer + UndefinedBehaviorSanitizer.
+- `make test-ui-smoke` builds and runs an automated GTK UI smoke test (opens a window briefly).
+
+A small build helper script is also available:
+
+```sh
+./compile.py --all
+```
+
+## Feature summary
+
+- **Home:** learner greeting, original sky/banner artwork (`frontend/assets/kidnet-cd-world.svg`) with fallback color, navigation tiles, completed-lesson count.
+- **Lessons:** filter by grade band and subject, open lesson quizzes from validated JSON templates, answer checks with explanations, progress saved per learner.
+- **Profiles:** create/select/edit/delete local learner profiles.
+- **Grown-ups:** daily screen-time policy and recent local activity summary.
+- **Games:** game registry/manager API is implemented and tested; UI shows available registered games (none registered by default in this build).
+- **Settings:** local audio enable toggle, large-text/reduced-motion preferences, per-learner large-text preference, local music file selection/play/stop (system player), HTTP lesson JSON import.
+
+## C implementation notes / differences
+
+- Native GTK 4 UI in C (no web UI, no embedded browser).
+- Networking is HTTP/1.1 GET only (no HTTPS/TLS in the built-in client). Settings URL import is synchronous by design; invalid/remote failures are reported in the UI.
+- Audio playback uses external local players via `fork`/`exec` (no shell): `afplay` on macOS, `paplay`/`aplay` on Linux.
+- Content loading is tolerant: invalid lesson files are skipped with a warning; valid files still load.
+- Template validation enforces `filename stem == template_id`.
+- Internal fixed-capacity limits are enforced for safety (profiles, attempts/activity rows, content counts, etc.).
+- Timestamps are stored as UTC ISO-8601 strings (`YYYY-MM-DDTHH:MM:SS+00:00`) for consistent SQLite comparisons.
+
+## Module map
+
+- `src/main.c` — CLI args, path resolution, app startup.
+- `src/ui.c` / `src/ui.h` — GTK 4 UI, navigation, dialogs, lesson flow.
+- `src/db.c` / `src/db.h` — SQLite open/init/schema helpers.
+- `src/profile.c` / `src/profile.h` — local profiles.
+- `src/progress.c` / `src/progress.h` — lesson attempts/completion.
+- `src/parent.c` / `src/parent.h` — screen-time policy/activity/status.
+- `src/settings.c` / `src/settings.h` — JSON settings load/save.
+- `src/content.c` / `src/content.h` — lesson JSON validation/loading.
+- `src/net.c` / `src/net.h` — minimal HTTP GET client.
+- `src/audio.c` / `src/audio.h` — local audio playback process control.
+- `src/games.c` / `src/games.h` — game registry/manager.
+- `src/util.c` / `src/util.h` — shared utilities, JSON/path/file helpers.
+- `tests_c/test_kidnet.c` — C tests.
+- `tests_c/ui_smoke.c` — automated GTK UI smoke test.
+
+## Retained assets/content
+
+- `content_samples/` — lesson JSON templates used by default.
+- `frontend/assets/` — original artwork used by the native app.
+
+## C17 prototype
+
+The separate Nuklear/GLFW prototype remains under `prototypes/c17/` and is independent from the GTK app build.

@@ -15,6 +15,7 @@ bool kn_progress_record(KnDb *db, const char *profile_id, const char *lesson_id,
                         bool completed, KnAttempt *out, KnError *err) {
     sqlite3_stmt *stmt = NULL;
     char now[32];
+    char clean_lesson[KN_MAX_ID];
     int rc;
     if (db == NULL || db->handle == NULL || profile_id == NULL || lesson_id == NULL || out == NULL) {
         kn_error_set(err, "Invalid progress arguments");
@@ -23,17 +24,14 @@ bool kn_progress_record(KnDb *db, const char *profile_id, const char *lesson_id,
     if (!kn_profile_exists(db, profile_id, err)) {
         return false;
     }
-    {
-        char clean_lesson[KN_MAX_ID];
-        if (kn_snprintf(clean_lesson, sizeof(clean_lesson), "%s", lesson_id) < 0) {
-            kn_error_set(err, "Lesson id is too long");
-            return false;
-        }
-        kn_trim(clean_lesson);
-        if (clean_lesson[0] == '\0') {
-            kn_error_set(err, "Lesson id cannot be empty");
-            return false;
-        }
+    if (kn_snprintf(clean_lesson, sizeof(clean_lesson), "%s", lesson_id) < 0) {
+        kn_error_set(err, "Lesson id is too long");
+        return false;
+    }
+    kn_trim(clean_lesson);
+    if (clean_lesson[0] == '\0') {
+        kn_error_set(err, "Lesson id cannot be empty");
+        return false;
     }
     if (!isfinite(score) || !isfinite(max_score) || max_score <= 0.0 || score < 0.0 || score > max_score) {
         kn_error_set(err, "Score must be between zero and a positive maximum score");
@@ -49,7 +47,7 @@ bool kn_progress_record(KnDb *db, const char *profile_id, const char *lesson_id,
         return false;
     }
     sqlite3_bind_text(stmt, 1, profile_id, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_text(stmt, 2, lesson_id, -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, clean_lesson, -1, SQLITE_TRANSIENT);
     sqlite3_bind_double(stmt, 3, score);
     sqlite3_bind_double(stmt, 4, max_score);
     sqlite3_bind_int(stmt, 5, completed ? 1 : 0);
@@ -62,7 +60,7 @@ bool kn_progress_record(KnDb *db, const char *profile_id, const char *lesson_id,
     }
     out->id = sqlite3_last_insert_rowid(db->handle);
     (void)kn_snprintf(out->profile_id, sizeof(out->profile_id), "%s", profile_id);
-    (void)kn_snprintf(out->lesson_id, sizeof(out->lesson_id), "%s", lesson_id);
+    (void)kn_snprintf(out->lesson_id, sizeof(out->lesson_id), "%s", clean_lesson);
     out->score = score;
     out->max_score = max_score;
     out->completed = completed;

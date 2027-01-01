@@ -96,6 +96,10 @@ static void test_util(void) {
 
     assert(kn_path_join(path, sizeof(path), "/tmp", "kidnet-test"));
     assert(strcmp(path, "/tmp/kidnet-test") == 0);
+    assert(!kn_path_join(NULL, 0U, "/tmp", "kidnet-test"));
+    assert(!kn_path_join(path, 0U, "/tmp", "kidnet-test"));
+    assert(!kn_path_join(path, sizeof(path), NULL, "kidnet-test"));
+    assert(path[0] == '\0');
 
     /* JSON string escapes and surrogate pairs. */
     p = "\"a\\\"b\\\\c\\/d\\n\\t\\u0041\\u00e9\\uD83D\\uDE00\"";
@@ -108,6 +112,10 @@ static void test_util(void) {
     p = "\"\\uDC00\"";
     assert(!kn_json_parse_string(&p, decoded, sizeof(decoded), &err));
     p = "\"\\uD800\\u0041\"";
+    assert(!kn_json_parse_string(&p, decoded, sizeof(decoded), &err));
+    p = "\"\\uD800\\u";
+    assert(!kn_json_parse_string(&p, decoded, sizeof(decoded), &err));
+    p = "\"\\uD8";
     assert(!kn_json_parse_string(&p, decoded, sizeof(decoded), &err));
     p = "\"\\u0000\"";
     assert(!kn_json_parse_string(&p, decoded, sizeof(decoded), &err));
@@ -204,6 +212,11 @@ static void test_db_profile_progress(void) {
     assert(completed_count == 2);
     assert(kn_progress_is_completed(&db, p1.id, "lesson-1", &done, &err) && done);
     assert(kn_progress_is_completed(&db, p1.id, "lesson-3", &done, &err) && !done);
+
+    assert(kn_progress_record(&db, p1.id, "  lesson-3 \t", 1.0, 1.0, true, &attempt, &err));
+    assert(strcmp(attempt.lesson_id, "lesson-3") == 0);
+    assert(kn_progress_list(&db, p1.id, "lesson-3", &attempts, &err));
+    assert(attempts.count == 1U);
 
     assert(kn_profile_get(&db, p1.id, &got, &err));
     assert(kn_profile_delete(&db, p1.id, &err));

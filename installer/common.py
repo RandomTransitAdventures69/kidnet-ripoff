@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Callable
 
 APP_ID = "kidnet"
-DEFAULT_PREFIX = Path("/opt/kidnet")
-DEFAULT_DATA_DIR = Path("/var/lib/kidnet")
+DEFAULT_PREFIX_KIOSK = Path("/opt/kidnet")
+DEFAULT_DATA_DIR_KIOSK = Path("/var/lib/kidnet")
 DEFAULT_CONTENT_DIR_NAME = "content_samples"
 USER_SERVICE_NAME = "kidnet-kiosk.service"
 
@@ -47,8 +47,8 @@ class InstallPlan:
         force: bool = False,
         dry_run: bool = False,
     ) -> "InstallPlan":
-        prefix_path = Path(prefix).expanduser() if prefix else DEFAULT_PREFIX
-        data_path = Path(data_dir).expanduser() if data_dir else DEFAULT_DATA_DIR
+        prefix_path = Path(prefix).expanduser() if prefix else DEFAULT_PREFIX_KIOSK
+        data_path = Path(data_dir).expanduser() if data_dir else DEFAULT_DATA_DIR_KIOSK
         return cls(
             mode="kiosk",
             source_dir=source_dir.resolve(),
@@ -113,11 +113,12 @@ def _log(message: str, cb: Callable[[str], None] | None = None) -> None:
         print(message)
 
 
-def _run(cmd: list[str], *, dry_run: bool = False, cb: Callable[[str], None] | None = None) -> None:
-    _log("+ " + " ".join(cmd), cb)
+def _run(cmd: list[str], *, cwd: Path | None = None, dry_run: bool = False, cb: Callable[[str], None] | None = None) -> None:
+    where = f" (cwd={cwd})" if cwd else ""
+    _log("+ " + " ".join(cmd) + where, cb)
     if dry_run:
         return
-    proc = subprocess.run(cmd)
+    proc = subprocess.run(cmd, cwd=str(cwd) if cwd else None)
     if proc.returncode != 0:
         raise InstallError(f"Command failed ({proc.returncode}): {' '.join(cmd)}")
 
@@ -144,6 +145,18 @@ def _copytree(src: Path, dst: Path, *, force: bool = False, dry_run: bool = Fals
     shutil.copytree(src, dst)
 
 
+def _copyfile(src: Path, dst: Path, *, executable: bool = False, dry_run: bool = False, cb: Callable[[str], None] | None = None) -> None:
+    if not src.exists():
+        raise InstallError(f"Missing source file: {src}")
+    _log(f"copy {src} -> {dst}", cb)
+    if dry_run:
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+    if executable:
+        dst.chmod(0o755)
+
+
 def _write_text(path: Path, content: str, *, executable: bool = False, dry_run: bool = False, cb: Callable[[str], None] | None = None) -> None:
     _log(f"write {path}", cb)
     if dry_run:
@@ -155,21 +168,12 @@ def _write_text(path: Path, content: str, *, executable: bool = False, dry_run: 
 
 
 def _detect_python() -> str:
-    # Prefer the running interpreter for determinism.
     return sys.executable or "python3"
 
 
-def build_launcher_script(plan: InstallPlan) -> str:
+def build_launcher_script_standalone(plan: InstallPlan) -> str:
     venv_python = plan.prefix / "venv" / "bin" / "python"
     python_exec = str(venv_python) if plan.create_venv else _detect_python()
-    # Kiosk mode passes explicit data/content dirs; standalone uses defaults unless overridden by env.
-    if plan.mode == "kiosk":
-        return f"""#!/usr/bin/env bash
-set -euo pipefail
-export KIDNET_DATA_DIR="${{KIDNET_DATA_DIR:-{plan.data_dir}}}"
-export KIDNET_CONTENT_DIR="${{KIDNET_CONTENT_DIR:-{plan.content_dir}}}"
-exec "{python_exec}" -m kidnet --data-dir "$KIDNET_DATA_DIR" --content-dir "$KIDNET_CONTENT_DIR" "$@"
-"""
     return f"""#!/usr/bin/env bash
 set -euo pipefail
 # Standalone launcher: respects KIDNET_* env vars or app defaults.
@@ -183,15 +187,23 @@ fi
 """
 
 
-def build_desktop_entry(plan: InstallPlan) -> str:
-    name = "KidNet"
-    comment = "Offline learning for kids"
+def build_launcher_script_kiosk(plan: InstallPlan) -> str:
+    # Kiosk installs the native C/GTK binary as kidnet-bin.
+    native = plan.bin_dir / "kidnet-bin"
+    return f"""#!/usr/bin/env bash
+set -euo pipefail
+export KIDNET_DATA_DIR="${{KIDNET_DATA_DIR:-{plan.data_dir}}}"
+export KIDNET_CONTENT_DIR="${{KIDNET_CONTENT_DIR:-{plan.content_dir}}}"
+exec "{native}" --data-dir "$KIDNET_DATA_DIR" --content-dir "$KIDNET_CONTENT_DIR" "$@"
+"""
+
+
+def build_desktop_entry(plan: InstallPlan, *, name: str = "KidNet") -> str:
     exec_path = plan.bin_dir / "kidnet"
-    # Icon is not bundled as a .desktop icon; keep it generic.
     return f"""[Desktop Entry]
 Type=Application
 Name={name}
-Comment={comment}
+Comment=Offline learning for kids
 Exec={exec_path}
 Terminal=false
 Categories=Education;
@@ -199,7 +211,6 @@ Categories=Education;
 
 
 def build_kiosk_user_service(plan: InstallPlan) -> str:
-    # User service so it doesn't require root to enable per-user; suitable for kiosk sessions.
     launcher = plan.bin_dir / "kidnet"
     return f"""[Unit]
 Description=KidNet kiosk session (user)
@@ -218,40 +229,37 @@ WantedBy=default.target
 """
 
 
-def validate_source(source_dir: Path) -> None:
-    required = [
-        source_dir / "kidnet" / "__main__.py",
-        source_dir / "backend" / "core" / "app.py",
-        source_dir / "content_samples",
-        source_dir / "requirements.txt",
-    ]
+def validate_source(source_dir: Path, mode: str) -> None:
+    common = [source_dir / "content_samples"]
+    if mode == "kiosk":
+        required = common + [source_dir / "Makefile", source_dir / "src" / "main.c"]
+    else:
+        required = common + [
+            source_dir / "kidnet" / "__main__.py",
+            source_dir / "backend" / "core" / "app.py",
+            source_dir / "requirements.txt",
+        ]
     missing = [str(p) for p in required if not p.exists()]
     if missing:
-        raise InstallError("Source directory does not look like a KidNet checkout. Missing: " + ", ".join(missing))
+        raise InstallError(f"Source directory does not look like a KidNet checkout (mode={mode}). Missing: " + ", ".join(missing))
 
 
-def install(plan: InstallPlan, *, log_cb: Callable[[str], None] | None = None) -> dict:
-    """Perform installation. Returns a summary dict."""
-    validate_source(plan.source_dir)
-
+def _install_standalone(plan: InstallPlan, *, log_cb: Callable[[str], None] | None) -> dict:
+    validate_source(plan.source_dir, "standalone")
     _log(f"KidNet installer mode={plan.mode} dry_run={plan.dry_run}", log_cb)
     _log(f"Source:  {plan.source_dir}", log_cb)
     _log(f"Prefix:  {plan.prefix}", log_cb)
     _log(f"Data:    {plan.data_dir}", log_cb)
 
-    # Create directories
     for path in [plan.prefix, plan.bin_dir, plan.data_dir, plan.desktop_dir]:
         _ensure_dir(path, dry_run=plan.dry_run, cb=log_cb)
 
-    # Copy application payload (minimal runtime set)
     payload_dst = plan.prefix / "app"
     _copytree(plan.source_dir, payload_dst, force=plan.force, dry_run=plan.dry_run, cb=log_cb)
 
-    # Ensure content dir exists at the configured location (copy from payload if needed)
     if plan.content_dir != (payload_dst / DEFAULT_CONTENT_DIR_NAME):
         _copytree(payload_dst / DEFAULT_CONTENT_DIR_NAME, plan.content_dir, force=plan.force, dry_run=plan.dry_run, cb=log_cb)
 
-    # Virtualenv + deps
     venv_dir = plan.prefix / "venv"
     if plan.create_venv:
         if venv_dir.exists() and plan.force and not plan.dry_run:
@@ -260,42 +268,26 @@ def install(plan: InstallPlan, *, log_cb: Callable[[str], None] | None = None) -
         if not venv_dir.exists():
             _run([_detect_python(), "-m", "venv", str(venv_dir)], dry_run=plan.dry_run, cb=log_cb)
         pip = venv_dir / "bin" / "pip"
-        # Install requirements; in dry-run just show the command.
         _run([str(pip), "install", "--upgrade", "pip"], dry_run=plan.dry_run, cb=log_cb)
         _run([str(pip), "install", "-r", str(payload_dst / "requirements.txt")], dry_run=plan.dry_run, cb=log_cb)
-        # Install the package itself in editable-less simple mode: just ensure app is on sys.path via launcher.
-        # (The launcher runs `python -m kidnet` from within the venv after we add a .pth.)
         pth_dir = venv_dir / "lib"
         if not plan.dry_run:
-            # find site-packages
             site_packages = None
             for candidate in pth_dir.glob("python*/site-packages"):
                 site_packages = candidate
                 break
             if site_packages is None:
                 raise InstallError("Could not locate site-packages in venv")
-            pth_file = site_packages / "kidnet.pth"
-            _write_text(pth_file, str(payload_dst) + "\n", dry_run=False, cb=log_cb)
+            _write_text(site_packages / "kidnet.pth", str(payload_dst) + "\n", dry_run=False, cb=log_cb)
         else:
             _log(f"write {venv_dir}/lib/python*/site-packages/kidnet.pth -> {payload_dst}", log_cb)
 
-    # Launcher
     launcher = plan.bin_dir / "kidnet"
-    _write_text(launcher, build_launcher_script(plan), executable=True, dry_run=plan.dry_run, cb=log_cb)
+    _write_text(launcher, build_launcher_script_standalone(plan), executable=True, dry_run=plan.dry_run, cb=log_cb)
 
-    # Desktop entry (standalone / general convenience)
     desktop_file = plan.desktop_dir / f"{APP_ID}.desktop"
     _write_text(desktop_file, build_desktop_entry(plan), dry_run=plan.dry_run, cb=log_cb)
 
-    # Optional kiosk user service
-    service_file = None
-    if plan.install_systemd_user_service:
-        _ensure_dir(plan.systemd_user_dir, dry_run=plan.dry_run, cb=log_cb)
-        service_file = plan.systemd_user_dir / USER_SERVICE_NAME
-        _write_text(service_file, build_kiosk_user_service(plan), dry_run=plan.dry_run, cb=log_cb)
-        _log("NOTE: enable with: systemctl --user daemon-reload && systemctl --user enable --now " + USER_SERVICE_NAME, log_cb)
-
-    # Write install manifest
     manifest = {
         "app": APP_ID,
         "mode": plan.mode,
@@ -305,15 +297,79 @@ def install(plan: InstallPlan, *, log_cb: Callable[[str], None] | None = None) -
         "content_dir": str(plan.content_dir),
         "launcher": str(launcher),
         "desktop_entry": str(desktop_file),
+        "service_file": None,
+    }
+    _write_text(plan.prefix / "install-manifest.json", json.dumps(manifest, indent=2) + "\n", dry_run=plan.dry_run, cb=log_cb)
+    _log("Install complete.", log_cb)
+    _log(f"Run: {launcher}", log_cb)
+    _log(f"If {plan.bin_dir} is not on PATH, add it or run the launcher directly.", log_cb)
+    return manifest
+
+
+def _install_kiosk(plan: InstallPlan, *, log_cb: Callable[[str], None] | None) -> dict:
+    validate_source(plan.source_dir, "kiosk")
+    _log(f"KidNet installer mode={plan.mode} dry_run={plan.dry_run}", log_cb)
+    _log(f"Source:  {plan.source_dir}", log_cb)
+    _log(f"Prefix:  {plan.prefix}", log_cb)
+    _log(f"Data:    {plan.data_dir}", log_cb)
+
+    for path in [plan.prefix, plan.bin_dir, plan.data_dir, plan.desktop_dir]:
+        _ensure_dir(path, dry_run=plan.dry_run, cb=log_cb)
+
+    # Build native app
+    make = shutil.which("make")
+    if make is None:
+        raise InstallError("make is required for kiosk/native install but was not found")
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if cc is None:
+        _log("warning: no C compiler found in PATH; 'make' may fail", log_cb)
+    _run([make, "-C", str(plan.source_dir)], dry_run=plan.dry_run, cb=log_cb)
+
+    built = plan.source_dir / "build" / "kidnet"
+    native_dst = plan.bin_dir / "kidnet-bin"
+    _copyfile(built, native_dst, executable=True, dry_run=plan.dry_run, cb=log_cb)
+
+    # Install content samples
+    _copytree(plan.source_dir / DEFAULT_CONTENT_DIR_NAME, plan.content_dir, force=plan.force, dry_run=plan.dry_run, cb=log_cb)
+
+    # Launcher wrapper (stable name)
+    launcher = plan.bin_dir / "kidnet"
+    _write_text(launcher, build_launcher_script_kiosk(plan), executable=True, dry_run=plan.dry_run, cb=log_cb)
+
+    # Desktop entry for convenience (optional but harmless)
+    desktop_file = plan.desktop_dir / f"{APP_ID}.desktop"
+    _write_text(desktop_file, build_desktop_entry(plan, name="KidNet (Kiosk)"), dry_run=plan.dry_run, cb=log_cb)
+
+    service_file = None
+    if plan.install_systemd_user_service:
+        _ensure_dir(plan.systemd_user_dir, dry_run=plan.dry_run, cb=log_cb)
+        service_file = plan.systemd_user_dir / USER_SERVICE_NAME
+        _write_text(service_file, build_kiosk_user_service(plan), dry_run=plan.dry_run, cb=log_cb)
+        _log("NOTE: enable with: systemctl --user daemon-reload && systemctl --user enable --now " + USER_SERVICE_NAME, log_cb)
+
+    manifest = {
+        "app": APP_ID,
+        "mode": plan.mode,
+        "source_dir": str(plan.source_dir),
+        "prefix": str(plan.prefix),
+        "data_dir": str(plan.data_dir),
+        "content_dir": str(plan.content_dir),
+        "launcher": str(launcher),
+        "native_binary": str(native_dst),
+        "desktop_entry": str(desktop_file),
         "service_file": str(service_file) if service_file else None,
     }
     _write_text(plan.prefix / "install-manifest.json", json.dumps(manifest, indent=2) + "\n", dry_run=plan.dry_run, cb=log_cb)
-
     _log("Install complete.", log_cb)
-    if plan.mode == "standalone":
-        _log(f"Run: {launcher}", log_cb)
-        _log(f"If {plan.bin_dir} is not on PATH, add it or run the launcher directly.", log_cb)
-    else:
-        _log(f"Kiosk launcher: {launcher}", log_cb)
-        _log(f"Data dir: {plan.data_dir}", log_cb)
+    _log(f"Kiosk launcher: {launcher}", log_cb)
+    _log(f"Data dir: {plan.data_dir}", log_cb)
     return manifest
+
+
+def install(plan: InstallPlan, *, log_cb: Callable[[str], None] | None = None) -> dict:
+    """Perform installation. Returns a summary dict."""
+    if plan.mode == "kiosk":
+        return _install_kiosk(plan, log_cb=log_cb)
+    if plan.mode == "standalone":
+        return _install_standalone(plan, log_cb=log_cb)
+    raise InstallError(f"Unknown install mode: {plan.mode}")

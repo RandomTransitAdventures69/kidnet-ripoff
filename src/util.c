@@ -178,7 +178,10 @@ bool kn_mkdir_p(const char *path) {
 
 bool kn_path_join(char *out, size_t out_size, const char *a, const char *b) {
     size_t a_len;
-    if (out == NULL || out_size == 0U || a == NULL || b == NULL) {
+    if (out == NULL || out_size == 0U) {
+        return false;
+    }
+    if (a == NULL || b == NULL) {
         out[0] = '\0';
         return false;
     }
@@ -334,6 +337,7 @@ static bool kn_parse_u4(const char *p, uint32_t *out) {
     uint32_t v = 0U;
     size_t i;
     for (i = 0U; i < 4U; i++) {
+        if (p[i] == '\0') return false;
         int h = kn_hex_digit(p[i]);
         if (h < 0) return false;
         v = (v << 4U) | (uint32_t)h;

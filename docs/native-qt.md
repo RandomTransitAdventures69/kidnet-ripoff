@@ -1,37 +1,34 @@
-# KidNet native Qt application
+# Native app behavior (C17/GTK 4)
 
-The primary KidNet interface is a native PySide6/Qt Widgets application. Its big-screen navigation is paired with original early-2000s CD-software color: glossy orange, aqua, lime, and purple controls, playful framing, and original sky/disc artwork. The MiddleTV project is used only as a broad interaction reference; no source files, logos, or artwork are loaded from it.
+The primary KidNet interface is the native C17 + GTK 4 desktop application.
 
 ## Run
 
-From the repository root:
-
 ```sh
-python3 -m pip install -r requirements.txt
-python3 main.py
+make
+./build/kidnet
 ```
 
-The app opens full screen by default. Use `python3 main.py --windowed` for a desktop window. `--data-dir PATH` selects the local data directory and `--content-dir PATH` selects JSON lesson templates. Without overrides, data uses the existing XDG data path and lesson templates come from `content_samples/`.
+Useful options:
 
-The first run displays setup and creates a local learner profile. Profiles, per-profile settings, lesson attempts, and parent-control records use the existing backend SQLite services; system settings remain in the existing JSON settings file.
+- `--windowed` — open a normal window instead of full screen
+- `--data-dir PATH` — use a specific local data directory
+- `--content-dir PATH` — load lesson templates from a specific directory
 
-## Current native screens
+## UI behavior
 
-- **Home:** learner greeting, original sky artwork, navigation tiles, and completed-lesson count.
-- **Lessons:** filters by grade band and subject; each lesson is loaded from the existing validated JSON templates. Quiz scores, explanations, attempts, and completion persist through `ProgressTracker`.
-- **Profiles:** create, select, update, and delete local learner profiles.
-- **Grown-ups:** configure daily screen-time policy and view coarse activity events.
-- **Games:** reports registered metadata; no game implementation is included in the repository.
-- **Settings:** persist global and learner-specific display preferences and play a user-selected local audio file through Qt Multimedia. No music or sound effects are bundled.
-
-Navigation works with focusable controls, Tab/Enter, directional keys, and Escape/Back. Qt Multimedia audio is opt-in. The existing static web app, its assets, and its content files remain in the repository as a separate retained frontend.
+- First run shows onboarding and creates a local learner profile.
+- Navigation is available through sidebar buttons and keyboard focus.
+- Escape/Back returns to Home (or to Lessons when viewing a quiz).
+- Large-text and reduced-motion preferences are supported.
+- Local audio playback is opt-in and uses system audio players.
 
 ## Tests
 
-Run the backend and native UI tests without using the default application data directory:
-
 ```sh
-PYTHONDONTWRITEBYTECODE=1 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v
+make test
+make test-sanitizer
+make test-ui-smoke
 ```
 
-The Qt integration tests use temporary data directories and do not start a server or install system services.
+The UI smoke test is automated and uses a temporary data directory.

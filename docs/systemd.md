@@ -1,39 +1,20 @@
-# Run the frontend as a user service
+# Linux desktop run note
 
-The included unit serves the existing static frontend with Python's standard-library HTTP server. It binds to `127.0.0.1:8000` and does not expose the page to other machines. This serves the frontend only; it does not start the SQLite backend or provide REST API endpoints. The UI remains in its mock-data mode unless a compatible backend API is separately provided.
+KidNet is a native desktop application (GTK 4). There is no web server to run for normal use.
 
 ## Run manually
 
 From the repository root:
 
 ```sh
-cd frontend
-python3 -m http.server 8000 --bind 127.0.0.1
+make
+./build/kidnet --windowed
 ```
 
-Open `http://127.0.0.1:8000`. Stop the server with Ctrl-C.
+Use `./build/kidnet` for the default full-screen mode.
 
-## Optional systemd user service
+## Optional desktop autostart
 
-The example unit is `deploy/systemd/you-support-sotoa.service.example`. It is not installed, enabled, or started automatically. To opt in on Linux:
+If you want KidNet to start automatically on a Linux desktop session, use your desktop environment's autostart settings or a user-level desktop entry. A systemd user service is not required for normal desktop GUI use.
 
-1. Copy it to `~/.config/systemd/user/you-support-sotoa.service`.
-2. Edit `WorkingDirectory` to the absolute path of this repository's `frontend` directory.
-3. Run:
-
-```sh
-systemctl --user daemon-reload
-systemctl --user start you-support-sotoa.service
-```
-
-To start it automatically when your user session starts, enable it explicitly:
-
-```sh
-systemctl --user enable you-support-sotoa.service
-```
-
-Stop and disable it with `systemctl --user stop you-support-sotoa.service` and `systemctl --user disable you-support-sotoa.service`.
-
-## Test isolation
-
-The unit tests use temporary directories and disposable SQLite databases. They do not start HTTP servers, access systemd, install or enable services, create startup entries, or write to the default application data directory.
+The old web-frontend static-server example is no longer applicable to the native C app.

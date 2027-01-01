@@ -433,7 +433,7 @@ int main(void) {
         kn_game_manager_shutdown(&ui.game_manager);
         g_object_unref(gtk_app);
         fprintf(stderr, "app exited status=%d last_step=%d dialog_alive=%d\n", status, g_step, dialog_still_alive());
-        assert(dialog_still_alive() == false || true);
+        assert(!dialog_still_alive());
         assert(status == 0);
         assert(g_step >= 19);
     }
